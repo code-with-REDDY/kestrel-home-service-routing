@@ -22,7 +22,7 @@ No paid LLM/API, no timestamp/source/request-ID features, no old Zoho rows in tr
 A review flag based on the SVM margin and a clear Billing caution when a message merely says “paid”; a time-ordered evaluation report; the evidence that first-to-final destination disagrees on about 23.3% of the recent holdout.
 
 **What did you use AI for? Which tools and models, where they helped, where they wasted your time, what you threw away. Link your three-minute screen recording here.**  
-Copilot SDK in VS Code helped inspect the brief/data and implement the local service, evaluation, and documentation. No external model API was used in the product; no separately purchased API usage is known (Copilot seat/token charges are not visible to me). I compared word-only, character-only, and text-plus-metadata TF-IDF linear SVMs; the character model with product/channel/warranty fields gave the best chronological holdout result. No screen recording has been captured and no public Drive link is available; record the local screen walkthrough before submitting rather than claim a link that does not exist.
+Copilot SDK in VS Code (the model name is not exposed to me in this session) helped inspect the brief/data and implement the local service, evaluation, and documentation. No external model API was used in the product; no separately purchased API usage is known (Copilot seat/token charges are not visible to me). I compared word-only, character-only, and text-plus-metadata TF-IDF linear SVMs; the character model with product/channel/warranty fields gave the best chronological holdout result. No screen recording has been captured and no public Drive link is available; record the local screen walkthrough before submitting rather than claim a link that does not exist.
 
 **Your Public Google Drive Link**  
 Not available. No recording uploaded. Do not upload this client dataset or predictions to public Drive; policy v4.1 prohibits public sharing.
@@ -33,7 +33,7 @@ Not available. No recording uploaded. Do not upload this client dataset or predi
 3. The current score is a historic estimate. Review borderline requests and measure final team, transfers, recontacts, overrides, and full monthly operating cost.
 
 **Honest hours spent. One number.**  
-0.15 hours (assistant build and validation time estimated from this session; human review/recording time not included).
+0.24 hours (assistant build and validation time estimated from this session; human review/recording time not included).
 
 **Github Repo Link (Public)**  
 Not provided. Policy v4.1 prohibits publishing this operational data. Host privately in an approved engagement location or obtain written data-handling approval and prepare a sanitized public code-only repo.
