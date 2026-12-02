@@ -33,7 +33,7 @@ Not available. No recording uploaded. Do not upload this client dataset or predi
 3. The current score is a historic estimate. Review borderline requests and measure final team, transfers, recontacts, overrides, and full monthly operating cost.
 
 **Honest hours spent. One number.**  
-0.24 hours (assistant build and validation time estimated from this session; human review/recording time not included).
+[Enter your actual hours spent; assistant session duration is not a substitute for your time.]
 
 **Github Repo Link (Public)**  
 Not provided. Policy v4.1 prohibits publishing this operational data. Host privately in an approved engagement location or obtain written data-handling approval and prepare a sanitized public code-only repo.

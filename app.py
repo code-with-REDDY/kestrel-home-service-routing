@@ -1,65 +1,149 @@
 from __future__ import annotations
 
+import json
+import logging
 import os
+from collections import Counter
 from pathlib import Path
+from typing import Any
 
-from flask import Flask, jsonify, render_template, request
+import pandas as pd
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from routing_model import predict_record, train_router
+from routing_model import canonicalize_label, predict_record, train_router
 
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("KESTREL_DATA_DIR", ROOT / "data"))
-MAX_REQUEST_TEXT = 3000
-ALLOWED_FIELDS = {
-    "request_id",
-    "created_at_ist",
-    "channel",
-    "product_family",
-    "warranty_status",
-    "request_text",
-    "source",
-}
+logger = logging.getLogger("kestrel.routing")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
 
-def create_app() -> Flask:
-    app = Flask(__name__)
-    app.config["MAX_CONTENT_LENGTH"] = 32 * 1024
-    model, canonical_teams, aliases, handles = train_router(
+class ServiceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    request_id: str | None = None
+    created_at_ist: str | None = None
+    channel: str | None = None
+    product_family: str | None = None
+    warranty_status: str | None = None
+    request_text: str = Field(min_length=1, max_length=3000)
+    source: str | None = None
+
+    @field_validator("request_text")
+    @classmethod
+    def request_text_must_not_be_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("request_text cannot be blank")
+        return value
+
+
+def create_app() -> FastAPI:
+    api = FastAPI(
+        title="Kestrel Service Routing API",
+        description="Local service-request classification and review recommendations.",
+        version="1.0.0",
+    )
+    model, teams, aliases, handles = train_router(
         DATA_DIR / "train.csv", DATA_DIR / "teams.csv"
     )
-    app.config["router"] = (model, canonical_teams, aliases, handles)
+    api.state.router = (model, teams, aliases, handles)
+    training = pd.read_csv(DATA_DIR / "train.csv")
+    training_counts = Counter(
+        canonicalize_label(str(label), aliases)
+        for label in training.loc[training["source"].eq("crm"), "team_label"]
+    )
+    api.state.training_counts = dict(training_counts)
 
-    @app.get("/")
-    def index():
-        return render_template("index.html", teams=canonical_teams)
+    @api.exception_handler(RequestValidationError)
+    async def validation_error_handler(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        details = [
+            {
+                "field": ".".join(str(part) for part in error["loc"][1:]),
+                "message": error["msg"],
+            }
+            for error in exc.errors()
+        ]
+        return JSONResponse(
+            status_code=422,
+            content={"error": "Invalid service request.", "details": details},
+        )
 
-    @app.post("/api/predict")
-    def predict():
-        if not request.is_json:
-            return jsonify({"error": "Send one request as application/json."}), 415
-        record = request.get_json()
-        if not isinstance(record, dict):
-            return jsonify({"error": "The JSON body must be a single request object."}), 400
-        unknown = sorted(set(record) - ALLOWED_FIELDS)
-        if unknown:
-            return jsonify({"error": f"Unsupported field(s): {', '.join(unknown)}"}), 400
-        for field in ALLOWED_FIELDS - {"request_id", "created_at_ist", "source"}:
-            if field in record and not isinstance(record[field], str):
-                return jsonify({"error": f"{field} must be a string."}), 400
-        if not record.get("request_text", "").strip():
-            return jsonify({"error": "request_text is required and cannot be blank."}), 400
-        if len(record["request_text"]) > MAX_REQUEST_TEXT:
-            return jsonify({"error": f"request_text must be at most {MAX_REQUEST_TEXT} characters."}), 400
+    @api.middleware("http")
+    async def log_request(request: Request, call_next: Any):
+        response = await call_next(request)
+        if request.url.path in {"/health", "/metrics", "/predict"}:
+            logger.info(
+                "method=%s path=%s status=%s",
+                request.method,
+                request.url.path,
+                response.status_code,
+            )
+        return response
 
-        model, _, aliases, team_handles = app.config["router"]
-        return jsonify(predict_record(model, record, aliases, team_handles))
+    @api.get("/health")
+    def health() -> dict[str, Any]:
+        return {
+            "status": "ok",
+            "model_loaded": api.state.router is not None,
+            "model": "TF-IDF character n-grams + LinearSVC",
+        }
 
-    return app
+    @api.get("/metrics")
+    def metrics() -> dict[str, Any]:
+        metrics_path = ROOT / "validation_metrics.json"
+        try:
+            validation = json.loads(metrics_path.read_text(encoding="utf-8"))
+        except FileNotFoundError as exc:
+            logger.error("Validation metrics file is missing: %s", metrics_path)
+            return JSONResponse(
+                status_code=503,
+                content={"error": "Run `python evaluate.py` to generate dashboard metrics."},
+            )
+
+        validation_rows = validation["validation_rows"]
+        coverage = validation["auto_route_coverage"]
+        automatic = round(validation_rows * coverage)
+        return {
+            "training_requests": sum(api.state.training_counts.values()),
+            "validation_requests": validation_rows,
+            "validation_accuracy": validation["accuracy"],
+            "validation_macro_f1": validation["macro_f1"],
+            "auto_route_coverage": coverage,
+            "auto_route_count_estimate": automatic,
+            "human_review_count_estimate": validation_rows - automatic,
+            "teams": [
+                {"team": team, "count": count}
+                for team, count in sorted(
+                    api.state.training_counts.items(), key=lambda item: item[1], reverse=True
+                )
+            ],
+            "transfer_context": validation["resolution_context"],
+            "annual_bot_license_rs": 320000,
+            "metrics_scope": "Historical validation only; not live production traffic.",
+        }
+
+    @api.post("/predict")
+    def predict(record: ServiceRequest) -> dict[str, Any]:
+        model, _, aliases, handles = api.state.router
+        result = predict_record(
+            model, record.model_dump(exclude_none=True), aliases, handles
+        )
+        logger.info(
+            "request_id=%s predicted_team=%s review=%s",
+            record.request_id or "not_provided",
+            result["team"],
+            result["review_recommended"],
+        )
+        return result
+
+    return api
 
 
 app = create_app()
-
-
-if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", "5000")), debug=False)

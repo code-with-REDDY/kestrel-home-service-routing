@@ -104,6 +104,23 @@ def model_text(record: dict[str, Any]) -> str:
     return " ".join(str(record.get(field, "") or "") for field in TEXT_FIELDS)
 
 
+def make_router_model() -> Pipeline:
+    return Pipeline(
+        [
+            (
+                "tfidf",
+                TfidfVectorizer(
+                    analyzer="char",
+                    ngram_range=(2, 5),
+                    min_df=2,
+                    sublinear_tf=True,
+                ),
+            ),
+            ("classifier", LinearSVC(C=1.5)),
+        ]
+    )
+
+
 def train_router(
     train_path: str | Path, teams_path: str | Path
 ) -> tuple[Pipeline, list[str], dict[str, str], dict[str, str]]:
@@ -121,20 +138,7 @@ def train_router(
         raise ValueError(f"Training labels are not in teams.csv: {unexpected}")
 
     texts = training[list(TEXT_FIELDS)].fillna("").astype(str).agg(" ".join, axis=1)
-    model = Pipeline(
-        [
-            (
-                "tfidf",
-                TfidfVectorizer(
-                    analyzer="char",
-                    ngram_range=(2, 5),
-                    min_df=2,
-                    sublinear_tf=True,
-                ),
-            ),
-            ("classifier", LinearSVC(C=1.5)),
-        ]
-    )
+    model = make_router_model()
     model.fit(texts, training["target"])
     return model, canonical_teams, aliases, handles
 
