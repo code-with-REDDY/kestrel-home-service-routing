@@ -14,12 +14,22 @@ The latest evaluation and data findings are in [validation_report.md](./validati
 
 ## Architecture
 
-- **API:** FastAPI (`app.py`) loads the CRM-trained character TF-IDF + LinearSVC model. `GET /health`, `GET /metrics`, and `POST /predict` are available.
-- **Frontend:** React + TypeScript + Vite (`frontend/`), with Overview, New Request, and in-memory Session History screens. Vite proxies local API calls to port 8000.
+- **API:** FastAPI (`app.py`) loads the CRM-trained character TF-IDF + LinearSVC model and provides sign-up, login, logout, session, metrics, and prediction endpoints.
+- **Accounts:** SQLite stores user records and revocable, expiring sessions. Routing metrics and predictions require a signed-in account.
+- **Frontend:** React + TypeScript + Vite (`frontend/`), with Sign in/Sign up screens, Overview, New Request, and in-memory Session History. Vite proxies local API calls to port 8000.
+- **Model:** Shared model and explanation logic is in `routing_model.py`.
 - **Evaluation:** `eda.py`, `evaluate.py`, and `benchmark_models.py` generate reports and charts under `reports/`.
 - **Output:** `make_predictions.py` writes one canonical-team prediction per unlabelled row to root `predictions.csv`.
 
 The browser history is transient and stores only product, team, time, and review status in page memory. It does not persist customer request text.
+
+## Accounts and local SQL storage
+
+The API creates `instance/users.sqlite3` and the tables in [`sql/auth_schema.sql`](./sql/auth_schema.sql) when it starts. Set `KESTREL_AUTH_DB` to choose another SQLite file. The `users` table stores normalized email, display name, a salted scrypt password hash, and account creation time; the `sessions` table stores only a hash of each random session token, with creation, expiry, and revocation timestamps. Passwords and raw session tokens are never written to SQL.
+
+The frontend uses `POST /auth/signup`, `POST /auth/login`, `POST /auth/logout`, and `GET /auth/me`. Successful sign-up and login issue an HttpOnly, SameSite=Strict cookie. Sessions expire after seven days; logout revokes the database session. `/health` is public, while `/metrics` and `/predict` require a valid session. For HTTPS deployments, set `KESTREL_AUTH_COOKIE_SECURE=1`.
+
+This is a local prototype, not a complete production identity system: there is no email verification, password recovery, login rate limiting, or role-based access control. Accounts currently have the same access. Add those controls and deploy behind HTTPS before exposing it beyond a trusted local environment.
 
 ## Dataset and model choices
 
@@ -33,7 +43,7 @@ Product model and purchase date are not present in the supplied intake schema an
 
 Requires Python 3.10+ and Node.js 20+. Supply the authorized CSV pack under `data/` before startup (or configure `KESTREL_DATA_DIR` to point to it). Then open two PowerShell terminals from the project root.
 
-### Terminal 1: install and run API
+### Terminal 1: install, prepare data outputs, and run API
 
 ```powershell
 py -m venv .venv
@@ -64,7 +74,19 @@ PowerShell health check:
 Invoke-RestMethod http://127.0.0.1:8000/health
 ```
 
-PowerShell prediction:
+Create an account first (or sign in through the frontend):
+
+```powershell
+$session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+$account = @{
+  display_name = "Desk User"
+  email = "desk-user@example.test"
+  password = "Replace-with-a-long-local-password"
+} | ConvertTo-Json
+Invoke-RestMethod http://127.0.0.1:8000/auth/signup -Method Post -ContentType "application/json" -Body $account -WebSession $session
+```
+
+PowerShell prediction with that authenticated session:
 
 ```powershell
 $body = @{
@@ -73,7 +95,7 @@ $body = @{
   channel = "chat"
   warranty_status = "in_warranty"
 } | ConvertTo-Json
-Invoke-RestMethod http://127.0.0.1:8000/predict -Method Post -ContentType "application/json" -Body $body
+Invoke-RestMethod http://127.0.0.1:8000/predict -Method Post -ContentType "application/json" -Body $body -WebSession $session
 ```
 
 The response contains `team`, a relative decision margin and tier, `review_recommended`, and human-readable reasons. Unknown fields or invalid request text return a structured 422 error. API logs include path/status and predicted team/review flag, not raw request text.

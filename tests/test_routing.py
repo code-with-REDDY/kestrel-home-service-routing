@@ -1,3 +1,4 @@
+import sqlite3
 from pathlib import Path
 
 import pandas as pd
@@ -5,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import app
+from auth_store import AuthStore
 from routing_model import (
     load_team_metadata,
     policy_conflict,
@@ -17,9 +19,35 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def client():
-    return TestClient(app)
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def auth_store(tmp_path):
+    previous_store = app.state.auth_store
+    test_store = AuthStore(tmp_path / "users.sqlite3")
+    app.state.auth_store = test_store
+    try:
+        yield test_store
+    finally:
+        app.state.auth_store = previous_store
+
+
+@pytest.fixture
+def authenticated_client(client, auth_store):
+    response = client.post(
+        "/auth/signup",
+        json={
+            "display_name": "Test Desk User",
+            "email": "desk-user@example.test",
+            "password": "Route-me-Safely-123!",
+        },
+    )
+    assert response.status_code == 201
+    return client
 
 
 def test_renamed_teams_collapse_to_seven_stable_names():
@@ -64,8 +92,8 @@ def test_health_endpoint_reports_loaded_model(client):
     assert response.json()["model_loaded"] is True
 
 
-def test_metrics_endpoint_reports_historical_scope(client):
-    response = client.get("/metrics")
+def test_metrics_endpoint_reports_historical_scope(authenticated_client):
+    response = authenticated_client.get("/metrics")
     crm_rows = pd.read_csv(DATA / "train.csv").query("source == 'crm'")
 
     assert response.status_code == 200
@@ -74,8 +102,8 @@ def test_metrics_endpoint_reports_historical_scope(client):
     assert len(response.json()["teams"]) == 7
 
 
-def test_predict_endpoint_returns_single_record_route(client):
-    response = client.post(
+def test_predict_endpoint_returns_single_record_route(authenticated_client):
+    response = authenticated_client.post(
         "/predict",
         json={
             "request_text": "Water purifier leaking from the base",
@@ -99,6 +127,82 @@ def test_predict_endpoint_returns_single_record_route(client):
     assert response.json()["review_recommended"]
 
 
+def test_authentication_protects_metrics_and_prediction(client):
+    assert client.get("/health").status_code == 200
+    assert client.get("/metrics").status_code == 401
+    response = client.post("/predict", json={"request_text": "The fan stopped."})
+    assert response.status_code == 401
+
+
+def test_signup_login_and_logout_use_hashed_database_sessions(client, auth_store):
+    signup = client.post(
+        "/auth/signup",
+        json={
+            "display_name": "Service Desk",
+            "email": "Desk.User@example.test",
+            "password": "Route-me-Safely-123!",
+        },
+    )
+    assert signup.status_code == 201
+    assert signup.json()["user"]["email"] == "desk.user@example.test"
+    assert client.get("/auth/me").json()["user"]["display_name"] == "Service Desk"
+    assert client.get("/metrics").status_code == 200
+
+    raw_token = client.cookies.get("kestrel_session")
+    assert raw_token
+    with sqlite3.connect(auth_store.path) as connection:
+        password_hash, password_salt = connection.execute(
+            "SELECT password_hash, password_salt FROM users WHERE email = ?",
+            ("desk.user@example.test",),
+        ).fetchone()
+        stored_token_hash = connection.execute(
+            "SELECT token_hash FROM sessions WHERE revoked_at IS NULL"
+        ).fetchone()[0]
+    assert password_hash != "Route-me-Safely-123!"
+    assert password_salt
+    assert stored_token_hash != raw_token
+
+    assert client.post("/auth/logout").json() == {"ok": True}
+    assert client.get("/auth/me").status_code == 401
+    assert client.get("/metrics").status_code == 401
+
+    login = client.post(
+        "/auth/login",
+        json={"email": "DESK.USER@example.test", "password": "Route-me-Safely-123!"},
+    )
+    assert login.status_code == 200
+    assert client.get("/auth/me").status_code == 200
+
+
+def test_signup_duplicate_and_login_invalid_credentials(client, auth_store):
+    account = {
+        "display_name": "Service Desk",
+        "email": "duplicate@example.test",
+        "password": "Route-me-Safely-123!",
+    }
+    assert client.post("/auth/signup", json=account).status_code == 201
+    duplicate = client.post(
+        "/auth/signup", json={**account, "email": "DUPLICATE@example.test"}
+    )
+    assert duplicate.status_code == 409
+    assert (
+        client.post(
+            "/auth/login",
+            json={"email": account["email"], "password": "not-the-right-password"},
+        ).status_code
+        == 401
+    )
+    short_password = client.post(
+        "/auth/signup",
+        json={
+            "display_name": "New User",
+            "email": "short-password@example.test",
+            "password": "too-short",
+        },
+    )
+    assert short_password.status_code == 422
+
+
 @pytest.mark.parametrize(
     "body",
     [
@@ -108,8 +212,8 @@ def test_predict_endpoint_returns_single_record_route(client):
         {"request_text": 123},
     ],
 )
-def test_predict_endpoint_returns_helpful_validation_error(client, body):
-    response = client.post("/predict", json=body)
+def test_predict_endpoint_returns_helpful_validation_error(authenticated_client, body):
+    response = authenticated_client.post("/predict", json=body)
 
     assert response.status_code == 422
     assert response.json()["error"] == "Invalid service request."

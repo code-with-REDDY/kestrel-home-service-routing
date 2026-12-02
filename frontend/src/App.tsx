@@ -39,6 +39,12 @@ type HistoryItem = {
   team: string;
   review: boolean;
 };
+type AuthUser = {
+  id: number;
+  email: string;
+  display_name: string;
+  created_at: string;
+};
 
 const products = [
   "Air Fryer",
@@ -63,10 +69,211 @@ const number = (value: number) => new Intl.NumberFormat("en-IN").format(value);
 const rupees = (value: number) => `₹${(value / 100000).toFixed(1)}L`;
 
 export default function App() {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [sessionError, setSessionError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetch("/auth/me")
+      .then(async (response) => {
+        if (response.status === 401) return null;
+        if (!response.ok) throw new Error("Could not check your sign-in session.");
+        const result = (await response.json()) as { user: AuthUser };
+        return result.user;
+      })
+      .then((currentUser) => {
+        if (!active) return;
+        setUser(currentUser);
+        setSessionError("");
+      })
+      .catch(() => {
+        if (!active) return;
+        setSessionError("The account service is unavailable. Check that the API is running.");
+      })
+      .finally(() => {
+        if (active) setCheckingSession(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function logout() {
+    const response = await fetch("/auth/logout", { method: "POST" });
+    if (!response.ok) throw new Error("Could not sign out. Please try again.");
+    setUser(null);
+  }
+
+  if (checkingSession) {
+    return <div className="auth-loading" role="status">Checking your sign-in…</div>;
+  }
+  if (!user) {
+    return (
+      <AuthScreen
+        initialError={sessionError}
+        onAuthenticated={(authenticatedUser) => {
+          setUser(authenticatedUser);
+          setSessionError("");
+        }}
+      />
+    );
+  }
+  return <Dashboard user={user} onLogout={logout} />;
+}
+
+function AuthScreen({
+  initialError,
+  onAuthenticated
+}: {
+  initialError: string;
+  onAuthenticated: (user: AuthUser) => void;
+}) {
+  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState(initialError);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(mode === "signup" ? "/auth/signup" : "/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          mode === "signup"
+            ? { display_name: displayName, email, password }
+            : { email, password }
+        )
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        const validation = Array.isArray(result.details)
+          ? result.details.map((item: { message: string }) => item.message).join(" ")
+          : "";
+        throw new Error(
+          validation || result.detail || result.error || "Could not sign in."
+        );
+      }
+      onAuthenticated(result.user as AuthUser);
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "The account request failed. Please try again."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function changeMode(nextMode: "login" | "signup") {
+    setMode(nextMode);
+    setError("");
+    setPassword("");
+  }
+
+  return (
+    <main className="auth-page">
+      <section className="auth-card" aria-labelledby="auth-title">
+        <div className="auth-brand">
+          <div className="brand-mark">K</div>
+          <div><strong>Kestrel</strong><span>HOME SERVICE DESK</span></div>
+        </div>
+        <div className="auth-heading">
+          <div className="eyebrow">SERVICE ROUTING WORKSPACE</div>
+          <h1 id="auth-title">{mode === "login" ? "Welcome back" : "Create your account"}</h1>
+          <p>
+            {mode === "login"
+              ? "Sign in to continue to the service desk."
+              : "Set up an account to access the local routing workspace."}
+          </p>
+        </div>
+        <div className="auth-tabs" role="tablist" aria-label="Account options">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "login"}
+            className={mode === "login" ? "auth-tab active" : "auth-tab"}
+            onClick={() => changeMode("login")}
+          >
+            Sign in
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "signup"}
+            className={mode === "signup" ? "auth-tab active" : "auth-tab"}
+            onClick={() => changeMode("signup")}
+          >
+            Sign up
+          </button>
+        </div>
+        {error && <div className="error-banner auth-error" role="alert">{error}</div>}
+        <form className="auth-form" onSubmit={submit}>
+          {mode === "signup" && (
+            <label>
+              Name
+              <input
+                autoComplete="name"
+                maxLength={80}
+                minLength={1}
+                onChange={(event) => setDisplayName(event.target.value)}
+                required
+                value={displayName}
+              />
+            </label>
+          )}
+          <label>
+            Work email
+            <input
+              autoComplete="email"
+              onChange={(event) => setEmail(event.target.value)}
+              required
+              type="email"
+              value={email}
+            />
+          </label>
+          <label>
+            Password
+            <input
+              autoComplete={mode === "signup" ? "new-password" : "current-password"}
+              maxLength={128}
+              minLength={mode === "signup" ? 12 : 1}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+              type="password"
+              value={password}
+            />
+            {mode === "signup" && (
+              <span className="auth-field-hint">Use at least 12 characters.</span>
+            )}
+          </label>
+          <button className="primary-button auth-submit" disabled={busy} type="submit">
+            {busy
+              ? "Please wait…"
+              : mode === "login"
+                ? "Sign in"
+                : "Create account"}
+          </button>
+        </form>
+        <p className="auth-footnote">Local account storage · no external auth service</p>
+      </section>
+    </main>
+  );
+}
+
+function Dashboard({ user, onLogout }: { user: AuthUser; onLogout: () => Promise<void> }) {
   const [tab, setTab] = useState<"overview" | "new" | "history">("overview");
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [apiOnline, setApiOnline] = useState(false);
   const [apiError, setApiError] = useState("");
+  const [logoutError, setLogoutError] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
   const [busy, setBusy] = useState(false);
   const [prediction, setPrediction] = useState<Prediction | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
@@ -153,6 +360,20 @@ export default function App() {
     }
   }
 
+  async function submitLogout() {
+    setLoggingOut(true);
+    setLogoutError("");
+    try {
+      await onLogout();
+    } catch (error) {
+      setLogoutError(
+        error instanceof Error ? error.message : "Could not sign out. Please try again."
+      );
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -185,7 +406,15 @@ export default function App() {
       <main className="main-content">
         <header className="topbar">
           <div className="breadcrumb">Operations <span>/</span> Service routing</div>
-          <div className="user-chip"><span>DS</span> Desk supervisor</div>
+          <div className="account-actions">
+            <div className="user-chip">
+              <span>{user.display_name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</span>
+              {user.display_name}
+            </div>
+            <button className="logout-button" disabled={loggingOut} onClick={submitLogout} type="button">
+              {loggingOut ? "Signing out…" : "Sign out"}
+            </button>
+          </div>
         </header>
 
         <section className="page-heading">
@@ -197,6 +426,7 @@ export default function App() {
           <button className="primary-button" onClick={() => setTab("new")}>＋ <span>New request</span></button>
         </section>
 
+        {logoutError && <div className="error-banner" role="alert">{logoutError}</div>}
         {apiError && <div className="error-banner" role="alert">{apiError}</div>}
 
         {tab === "overview" && (
