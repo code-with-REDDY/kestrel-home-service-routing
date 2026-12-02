@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -9,7 +10,7 @@ from routing_model import predict_record, train_router
 
 
 ROOT = Path(__file__).resolve().parent
-DATA_DIR = ROOT / "data"
+DATA_DIR = Path(os.environ.get("KESTREL_DATA_DIR", ROOT / "data"))
 
 
 def main() -> None:

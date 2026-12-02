@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -31,7 +32,7 @@ from routing_model import (
 
 
 ROOT = Path(__file__).resolve().parent
-DATA_DIR = ROOT / "data"
+DATA_DIR = Path(os.environ.get("KESTREL_DATA_DIR", ROOT / "data"))
 REPORT_DIR = ROOT / "reports"
 VALIDATION_START = "2026-04-01"
 HYBRID_FIELDS = ["product_family", "channel", "warranty_status"]

@@ -4,7 +4,7 @@ Local decision-support prototype for routing one service request to one of seven
 
 ## Data handling comes first
 
-Operations Policy v4.1 prohibits publishing customer and operational data to public repositories or sharing beyond the engagement team. Raw source CSVs are excluded from Git by `.gitignore`; keep the provided pack in an approved local/engagement directory. `predictions.csv` remains at the repository root as required, but it contains operational request IDs and must not be published either. Do not push this repository to GitHub or public Drive. The application and evaluation require authorized `train.csv`, `test_unlabelled.csv`, `teams.csv`, and `resolution_log.csv` files in `data/`, or set `KESTREL_DATA_DIR` to their approved location. The files are intentionally not bundled for public distribution. Only run this repository where the source data has been approved.
+Operations Policy v4.1 prohibits publishing customer and operational data to public repositories or sharing beyond the engagement team. Raw source CSVs are excluded from Git by `.gitignore`; keep the provided pack in an approved local/engagement directory. `predictions.csv` remains at the repository root as required, but it contains operational request IDs and must not be published either. Do not push this repository to GitHub or public Drive. Authorized `train.csv`, `test_unlabelled.csv`, `teams.csv`, and `resolution_log.csv` files are required under `data/`; set `KESTREL_DATA_DIR` to an approved alternate location for the API and analysis scripts. The files are intentionally not bundled for public distribution. Only run this repository where the source data has been approved.
 
 ## Business decision
 

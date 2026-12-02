@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -19,7 +20,7 @@ from sklearn.svm import LinearSVC
 
 
 ROOT = Path(__file__).resolve().parent
-DATA_DIR = ROOT / "data"
+DATA_DIR = Path(os.environ.get("KESTREL_DATA_DIR", ROOT / "data"))
 VALIDATION_START = "2026-04-01"
 
 
