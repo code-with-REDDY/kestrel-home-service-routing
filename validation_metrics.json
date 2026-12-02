@@ -1,0 +1,129 @@
+{
+  "validation_start": "2026-04-01",
+  "validation_end": "2026-06-30",
+  "train_rows": 4367,
+  "validation_rows": 2135,
+  "accuracy": 0.9569086651053864,
+  "macro_f1": 0.9547978965517281,
+  "model_comparisons": [
+    {
+      "name": "Word n-grams, message only",
+      "accuracy": 0.9334894613583138,
+      "macro_f1": 0.9338209711736846
+    },
+    {
+      "name": "Character n-grams, message only",
+      "accuracy": 0.9475409836065574,
+      "macro_f1": 0.9466830458958734
+    },
+    {
+      "name": "Word n-grams, plus metadata",
+      "accuracy": 0.9423887587822014,
+      "macro_f1": 0.9415744719172181
+    },
+    {
+      "name": "Character n-grams, plus metadata",
+      "accuracy": 0.9569086651053864,
+      "macro_f1": 0.9547978965517281
+    }
+  ],
+  "errors": 92,
+  "review_margin_threshold": 0.35,
+  "auto_route_coverage": 0.8932084309133489,
+  "accuracy_on_auto_route": 0.9785002621919245,
+  "policy_conflict_rows": 156,
+  "resolution_context": {
+    "first_final_team_differences": 498,
+    "first_final_difference_rate": 0.2332552693208431,
+    "requests_with_transfers": 534,
+    "requests_with_transfers_rate": 0.2501170960187354,
+    "transfer_events": 772,
+    "policy_transfer_cost_rs": 235460
+  },
+  "per_team": {
+    "Installations": {
+      "precision": 0.9527896995708155,
+      "recall": 0.9652173913043478,
+      "f1": 0.958963282937365,
+      "support": 230
+    },
+    "Repairs": {
+      "precision": 0.9831932773109243,
+      "recall": 0.9481361426256077,
+      "f1": 0.9653465346534653,
+      "support": 617
+    },
+    "Consumables": {
+      "precision": 0.9337979094076655,
+      "recall": 0.9403508771929825,
+      "f1": 0.9370629370629371,
+      "support": 285
+    },
+    "Billing": {
+      "precision": 0.9502923976608187,
+      "recall": 0.9818731117824774,
+      "f1": 0.9658246656760773,
+      "support": 331
+    },
+    "Returns & Replacement": {
+      "precision": 0.9563492063492064,
+      "recall": 0.9563492063492064,
+      "f1": 0.9563492063492064,
+      "support": 252
+    },
+    "Warranty Claims": {
+      "precision": 0.9313725490196079,
+      "recall": 0.9547738693467337,
+      "f1": 0.9429280397022333,
+      "support": 199
+    },
+    "Product Advice": {
+      "precision": 0.954954954954955,
+      "recall": 0.9592760180995475,
+      "f1": 0.9571106094808126,
+      "support": 221
+    }
+  },
+  "common_error_pairs": [
+    {
+      "actual": "Repairs",
+      "predicted": "Consumables",
+      "count": 10
+    },
+    {
+      "actual": "Repairs",
+      "predicted": "Billing",
+      "count": 10
+    },
+    {
+      "actual": "Consumables",
+      "predicted": "Warranty Claims",
+      "count": 4
+    },
+    {
+      "actual": "Consumables",
+      "predicted": "Repairs",
+      "count": 4
+    },
+    {
+      "actual": "Repairs",
+      "predicted": "Warranty Claims",
+      "count": 4
+    },
+    {
+      "actual": "Repairs",
+      "predicted": "Product Advice",
+      "count": 4
+    },
+    {
+      "actual": "Consumables",
+      "predicted": "Billing",
+      "count": 3
+    },
+    {
+      "actual": "Consumables",
+      "predicted": "Installations",
+      "count": 3
+    }
+  ]
+}

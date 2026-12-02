@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kestrel service routing</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #17243a; background: #f3f6fa; }
+    body { margin: 0; padding: 2rem 1rem; }
+    main { max-width: 760px; margin: auto; }
+    h1 { margin-bottom: .35rem; }
+    .note { color: #526179; margin-top: 0; }
+    form, #result { background: white; border: 1px solid #dce3ed; border-radius: 12px; padding: 1.25rem; margin-top: 1rem; }
+    label { display: block; font-weight: 650; margin: .85rem 0 .3rem; }
+    input, select, textarea { box-sizing: border-box; width: 100%; padding: .65rem; border: 1px solid #b9c5d5; border-radius: 6px; font: inherit; }
+    textarea { min-height: 120px; resize: vertical; }
+    button { margin-top: 1rem; padding: .7rem 1rem; color: white; background: #155eef; border: 0; border-radius: 6px; font: inherit; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    .team { font-size: 1.4rem; font-weight: 750; color: #155eef; }
+    .warning { color: #8a4b08; background: #fff7e6; border-radius: 6px; padding: .65rem; }
+    .error { color: #a32121; }
+    .small { color: #526179; font-size: .9rem; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Kestrel service-request routing</h1>
+  <p class="note">Enter one CRM request. The model predicts an initial queue; check the stated reasons and review flag before acting.</p>
+  <form id="request-form">
+    <label for="channel">Channel</label>
+    <select id="channel"><option>chat</option><option>whatsapp</option><option>ivr</option><option>email</option></select>
+    <label for="product">Product family</label>
+    <input id="product" value="Water Purifier" required>
+    <label for="warranty">Warranty status</label>
+    <select id="warranty"><option>in_warranty</option><option>shield</option><option>out_of_warranty</option></select>
+    <label for="text">Customer message</label>
+    <textarea id="text" required>Water purifier leaking water from bottom and not working</textarea>
+    <button id="submit" type="submit">Route request</button>
+  </form>
+  <section id="result" aria-live="polite" hidden></section>
+</main>
+<script>
+  const form = document.getElementById("request-form");
+  const result = document.getElementById("result");
+  const button = document.getElementById("submit");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    result.hidden = false;
+    result.textContent = "Routing…";
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channel: document.getElementById("channel").value,
+          product_family: document.getElementById("product").value,
+          warranty_status: document.getElementById("warranty").value,
+          request_text: document.getElementById("text").value
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "The routing service returned an error.");
+      result.replaceChildren();
+      const team = document.createElement("div");
+      team.className = "team";
+      team.textContent = data.team;
+      result.append(team);
+      const confidence = document.createElement("p");
+      confidence.className = data.review_recommended ? "warning" : "small";
+      confidence.textContent = `${data.review_recommended ? "Review recommended — " : ""}Confidence tier: ${data.confidence.tier}; decision margin ${data.confidence.decision_margin}. This is not a probability.`;
+      result.append(confidence);
+      const heading = document.createElement("strong");
+      heading.textContent = "Why this route";
+      result.append(heading);
+      const reasons = document.createElement("ul");
+      for (const reason of data.reasons) {
+        const item = document.createElement("li");
+        item.textContent = reason.text;
+        reasons.append(item);
+      }
+      result.append(reasons);
+    } catch (error) {
+      result.replaceChildren();
+      const message = document.createElement("p");
+      message.className = "error";
+      message.textContent = error.message;
+      result.append(message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
